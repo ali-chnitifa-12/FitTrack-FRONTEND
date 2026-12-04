@@ -10,12 +10,14 @@ const inputs = [
   ["target", "Target body fat (%)", 10, 64],
 ];
 
+const targetMinimum = { male: 14, female: 22 };
+
 function buildPlan(values, sex, activity, weeks, training) {
   const { age, height, weight, current, target } = values;
   if (target >= current) throw new Error("Enter a target below your current body fat percentage.");
   // Conservative planner limits, rather than clinical definitions of healthy body fat.
-  if (target < (sex === "female" ? 22 : 14)) {
-    throw new Error("This planner does not recommend a cut to that target. Choose a higher target or discuss it with a qualified professional.");
+  if (target < targetMinimum[sex]) {
+    throw new Error(`Enter a target of at least ${targetMinimum[sex]}% for the selected profile. This is a FitTrack planner limit.`);
   }
 
   const targetWeight = weight * (1 - current / 100) / (1 - target / 100);
@@ -60,6 +62,7 @@ export default function BodyFatPlanner({ accountId }) {
       return false;
     }
   }
+  const [sex, setSex] = useState("");
   const [error, setError] = useState("");
 
   function calculate(event) {
@@ -94,12 +97,17 @@ export default function BodyFatPlanner({ accountId }) {
           {inputs.map(([key, label, min, max]) => (
             <label key={key} className="space-y-1 text-sm text-gray-200">
               <span className="block">{label}</span>
-              <input required className={field} type="number" name={key} min={min} max={max} step={key === "age" ? 1 : 0.1} />
+              <input required className={field} type="number" name={key} min={min} max={max} step={key === "age" ? 1 : 0.1} aria-describedby={key === "target" ? "body-fat-target-help" : undefined} />
+              {key === "target" && (
+                <span id="body-fat-target-help" className="block text-xs text-gray-300">
+                  {sex ? `FitTrack minimum for this profile: ${targetMinimum[sex]}%.` : "Select a profile to see the minimum target."}
+                </span>
+              )}
             </label>
           ))}
           <label className="space-y-1 text-sm text-gray-200">
             <span className="block">Sex used in calorie estimate</span>
-            <select required name="sex" className={field} defaultValue="">
+            <select required name="sex" className={field} value={sex} onChange={(event) => setSex(event.target.value)}>
               <option value="" disabled>Select an option</option>
               <option value="female">Female</option>
               <option value="male">Male</option>
