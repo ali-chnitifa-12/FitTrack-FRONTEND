@@ -20,6 +20,7 @@
     "canvas-confetti": "^1.9.4",
     "framer-motion": "^12.23.12",
     "gsap": "^3.14.2",
+    "heic-to": "^1.6.7",
     "i18next": "^26.7.2",
     "lucide-react": "^0.542.0",
     "react": "^19.1.0",

@@ -7,7 +7,7 @@ import { compressImage } from "../Utils/imageCompressor";
 import analytics from "../Utils/analytics";
 import toast from "react-hot-toast";
 
-export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
+export default function FoodScanner({ date, onAnalyzed, onFoodLogged }) {
   const { user } = useContext(AuthContext);
   const [isOpen, setIsOpen] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
@@ -28,40 +28,59 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
   const [mealType, setMealType] = useState("lunch");
   const [logging, setLogging] = useState(false);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+  const imageSelection = useRef(0);
+  const scanRequest = useRef(null);
 
   const handleFileChange = async (e) => {
     const file = e.target.files[0];
+    e.target.value = "";
     if (file) {
       await processFile(file);
     }
   };
 
   const processFile = async (file) => {
+    scanRequest.current?.abort();
+    scanRequest.current = null;
+    setLoading(false);
+    const selection = ++imageSelection.current;
+    setImagePreview(null);
+    setBase64Image("");
+    setCompressedSize(null);
+    setCompressing(false);
     setError("");
     setIsQuotaExceeded(false);
     setResult(null);
     setIsEditing(false);
 
-    if (!file.type.startsWith("image/")) {
+    if (file.type && file.type !== "application/octet-stream" && !file.type.startsWith("image/") && !/\.(heic|heif)$/i.test(file.name)) {
       setError("Please select a valid image file (JPEG, PNG, WebP).");
+      return;
+    }
+
+    if (file.size > 20 * 1024 * 1024) {
+      setError("Choose an image smaller than 20 MB.");
       return;
     }
 
     try {
       setCompressing(true);
       const { base64, sizeKb } = await compressImage(file, 1024, 0.75);
+      if (selection !== imageSelection.current) return;
       setImagePreview(base64);
       setBase64Image(base64);
       setCompressedSize(sizeKb);
     } catch (err) {
-      console.error("Compression error:", err);
-      setError("Failed to process image. Please try another photo.");
+      if (selection !== imageSelection.current) return;
+      setError(err.message || "Failed to process image. Please try another photo.");
     } finally {
-      setCompressing(false);
+      if (selection === imageSelection.current) setCompressing(false);
     }
   };
 
   const handleScan = async () => {
+    if (scanRequest.current || compressing) return;
     if (!base64Image) {
       setError("Please select an image first.");
       return;
@@ -72,6 +91,8 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
       return;
     }
 
+    const request = new AbortController();
+    scanRequest.current = request;
     setLoading(true);
     setError("");
     setIsQuotaExceeded(false);
@@ -81,11 +102,17 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
       const response = await api.post(
         "/ai/scan-food",
         { imageBase64: base64Image },
-        { headers: { Authorization: `Bearer ${user.token}` } }
+        { signal: request.signal, headers: { Authorization: `Bearer ${user.token}` } }
       );
 
-      if (response.data && response.data.calories !== undefined) {
-        const data = response.data;
+      if (scanRequest.current !== request) return;
+      if (["calories", "protein", "carbs", "fats"].every((key) => Number.isFinite(response.data?.[key]) && response.data[key] >= 0)) {
+        const data = {
+          ...response.data,
+          foodName: typeof response.data.foodName === "string" ? response.data.foodName : "Scanned Meal",
+          portion: typeof response.data.portion === "string" ? response.data.portion : "Standard serving",
+          confidence: typeof response.data.confidence === "string" ? response.data.confidence : "Estimated",
+        };
         setResult(data);
         setEditedFoodName(data.foodName || "Scanned Meal");
         setEditedCalories(data.calories || 0);
@@ -99,47 +126,53 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
           onAnalyzed(data);
         }
       } else {
-        throw new Error(response.data.error || "Failed to analyze image.");
+        throw new Error(response.data?.error || "The scanner returned an invalid result. Please try another photo.");
       }
     } catch (err) {
-      console.error("Scan Error:", err);
+      if (scanRequest.current !== request) return;
       const resData = err.response?.data;
       if (resData?.code === "QUOTA_EXCEEDED") {
         setIsQuotaExceeded(true);
         analytics.trackLimitReached("scan");
         setError(resData.error || "Daily AI scan quota reached (3/3). Upgrade to Premium for unlimited scans!");
+      } else if (err.response?.status === 429) {
+        setError("Too many scan requests. Please wait before trying again.");
       } else {
-        setError(resData?.error || err.message || "An error occurred during analysis.");
+        setError(resData?.error || resData?.message || err.message || "An error occurred during analysis.");
       }
     } finally {
-      setLoading(false);
+      if (scanRequest.current === request) {
+        scanRequest.current = null;
+        setLoading(false);
+      }
     }
   };
 
   const handleSaveToDiary = async () => {
-    if (!result) return;
+    if (!result || logging) return;
+    if (![editedCalories, editedProtein, editedCarbs, editedFats].every((value) => Number.isFinite(Number(value)) && Number(value) >= 0)) {
+      toast.error("Enter valid, non-negative nutrition values.");
+      return;
+    }
 
     setLogging(true);
     try {
-      const finalCalories = Math.round(editedCalories * portionMultiplier);
-      const finalProtein = Math.round(editedProtein * portionMultiplier * 10) / 10;
-      const finalCarbs = Math.round(editedCarbs * portionMultiplier * 10) / 10;
-      const finalFats = Math.round(editedFats * portionMultiplier * 10) / 10;
 
       const payload = {
+        date,
         foodName: editedFoodName.trim() || result.foodName,
         mealType,
         portion: `${result.portion || "1 serving"} (${portionMultiplier}x)`,
         portionMultiplier,
-        calories: finalCalories,
-        protein: finalProtein,
-        carbs: finalCarbs,
-        fats: finalFats,
+        calories: Number(editedCalories),
+        protein: Number(editedProtein),
+        carbs: Number(editedCarbs),
+        fats: Number(editedFats),
         source: "ai_scan",
       };
 
       const res = await api.post("/meals", payload);
-      toast.success(`Logged ${payload.foodName} (${finalCalories} kcal) to ${mealType}!`);
+      toast.success(`Logged ${payload.foodName} (${res.data.meal.calories} kcal) to ${mealType}!`);
       analytics.trackMealLogged("ai_scan");
       if (onFoodLogged) onFoodLogged(res.data.meal);
       closeScanner();
@@ -152,15 +185,18 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
 
   const closeScanner = () => {
     setIsOpen(false);
-    setTimeout(() => {
-      setImagePreview(null);
-      setBase64Image("");
-      setCompressedSize(null);
-      setResult(null);
-      setError("");
-      setIsQuotaExceeded(false);
-      setIsEditing(false);
-    }, 300);
+    imageSelection.current += 1;
+    scanRequest.current?.abort();
+    scanRequest.current = null;
+    setLoading(false);
+    setCompressing(false);
+    setImagePreview(null);
+    setBase64Image("");
+    setCompressedSize(null);
+    setResult(null);
+    setError("");
+    setIsQuotaExceeded(false);
+    setIsEditing(false);
   };
 
   return (
@@ -182,7 +218,7 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-gray-900 border border-green-500/30 w-full max-w-lg rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
+              className="bg-gray-900 border border-green-500/30 w-full max-w-lg rounded-2xl p-6 shadow-2xl relative max-h-[90dvh] overflow-y-auto"
             >
               <button
                 onClick={closeScanner}
@@ -199,15 +235,17 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
                 Snap or upload your meal. We compress and estimate macros with AI. You can review and edit before saving.
               </p>
 
-              {/* Upload Area */}
-              {!imagePreview && (
-                <div
-                  className="border-2 border-dashed border-gray-600 hover:border-green-500 bg-gray-800/50 rounded-xl p-8 text-center cursor-pointer transition-colors"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <div className="text-5xl mb-4">🍽️</div>
-                  <p className="text-white font-medium mb-1">Click to upload photo</p>
-                  <p className="text-gray-500 text-xs">JPEG, PNG up to 10MB (automatically compressed)</p>
+              {!imagePreview && !compressing && (
+                <div className="rounded-xl border-2 border-dashed border-gray-600 bg-gray-800/50 p-4 text-center">
+                  <p className="mb-3 text-sm text-gray-400">JPEG, PNG, WebP or HEIC up to 20 MB</p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button type="button" className="rounded-lg bg-gray-700 px-4 py-3 text-sm font-semibold text-white" onClick={() => fileInputRef.current?.click()}>
+                      Choose photo
+                    </button>
+                    <button type="button" className="rounded-lg bg-gray-700 px-4 py-3 text-sm font-semibold text-white" onClick={() => cameraInputRef.current?.click()}>
+                      Take photo
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -249,6 +287,14 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
                 name="food-photo-upload"
                 type="file"
                 ref={fileInputRef}
+                accept="image/*,.heic,.heif"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              <input
+                type="file"
+                ref={cameraInputRef}
                 accept="image/*"
                 capture="environment"
                 onChange={handleFileChange}
@@ -316,7 +362,7 @@ export default function FoodScanner({ onAnalyzed, onFoodLogged }) {
                           key={mult}
                           type="button"
                           onClick={() => setPortionMultiplier(mult)}
-                          className={`py-1 rounded-lg text-xs font-semibold border transition-all ${
+                          className={`min-h-11 py-1 rounded-lg text-xs font-semibold border transition-all ${
                             portionMultiplier === mult
                               ? "bg-green-500 text-black border-green-500 font-bold"
                               : "bg-gray-900 text-gray-300 border-gray-700 hover:border-gray-500"

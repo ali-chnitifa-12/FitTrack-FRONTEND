@@ -1,52 +1,45 @@
-﻿/**
- * Compresses an image file client-side using HTML5 Canvas.
- * Resizes large dimensions to maxDimension and converts to JPEG.
- * @param {File} file - Original file input
- * @param {number} maxDimension - Max width or height in px (default 1024)
- * @param {number} quality - JPEG compression quality 0.1 - 1.0 (default 0.75)
- * @returns {Promise<{ base64: string, sizeKb: number }>}
- */
+async function decodeImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("Unsupported or damaged photo."));
+      image.src = url;
+    });
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function compressImage(file, maxDimension = 1024, quality = 0.75) {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith("image/")) {
-      return reject(new Error("Please select a valid image file."));
+  let image;
+  try {
+    image = await decodeImage(file);
+  } catch {
+    const { isHeic, heicTo } = await import("heic-to/csp");
+    if (!(await isHeic(file))) {
+      throw new Error("This photo could not be opened. Try a JPEG, PNG, WebP, or HEIC photo.");
     }
+    const converted = await heicTo({ blob: file, type: "image/jpeg", quality: 0.85 });
+    image = await decodeImage(converted);
+  }
 
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Failed to read image file."));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Failed to parse image."));
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
+  const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
 
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          } else {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) throw new Error("Your browser could not prepare this photo.");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const base64 = canvas.toDataURL("image/jpeg", quality);
-        const approxSizeKb = Math.round((base64.length * 3) / 4 / 1024);
-
-        resolve({ base64, sizeKb: approxSizeKb });
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  const base64 = canvas.toDataURL("image/jpeg", quality);
+  if (!base64.startsWith("data:image/jpeg;base64,")) {
+    throw new Error("Your browser could not convert this photo to JPEG.");
+  }
+  return { base64, sizeKb: Math.round((base64.split(",")[1].length * 3) / 4096) };
 }

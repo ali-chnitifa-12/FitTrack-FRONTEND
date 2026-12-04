@@ -8,6 +8,7 @@ import LanguageSwitcher from "./LanguageSwitcher.jsx";
 const appLinks = [
   { to: "/dashboard", label: "dashboard" },
   { to: "/nutrition", label: "nutrition" },
+  { to: "/body-fat", label: "bodyFat" },
   { to: "/workouts", label: "workouts" },
   { to: "/coach", label: "coach" },
   { to: "/subscription", label: "subscription" },
@@ -56,7 +57,7 @@ export default function Navbar() {
         >
           <div className="fit-nav-links">
             {links.map(({ to, label }) => (
-              <NavLink key={to} to={to}>{t("nav." + label)}</NavLink>
+              <NavLink key={to} to={to}>{t("nav." + label, { defaultValue: "Body Fat" })}</NavLink>
             ))}
             {user?.isAdmin && <NavLink to="/admin">Admin</NavLink>}
           </div>

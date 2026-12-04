@@ -15,6 +15,7 @@ const Login = lazy(() => import("./pages/Login.jsx"));
 const Register = lazy(() => import("./pages/Register.jsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
 const Workouts = lazy(() => import("./pages/Workouts.jsx"));
+const BodyFat = lazy(() => import("./pages/BodyFat.jsx"));
 const Nutrition = lazy(() => import("./pages/Nutrition.jsx"));
 const AICoach = lazy(() => import("./pages/AICoach.jsx"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard.jsx"));
@@ -116,6 +117,7 @@ export default function App() {
             {/* Protected Routes (Freemium - full app access with quota limits) */}
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/workouts" element={<ProtectedRoute><Workouts /></ProtectedRoute>} />
+            <Route path="/body-fat" element={<ProtectedRoute><BodyFat /></ProtectedRoute>} />
             <Route path="/nutrition" element={<ProtectedRoute><Nutrition /></ProtectedRoute>} />
             <Route path="/coach" element={<ProtectedRoute><AICoach /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
