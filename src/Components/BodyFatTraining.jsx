@@ -12,6 +12,29 @@ const workouts = {
   ],
 };
 
+const splitWorkouts = {
+  gym: {
+    Upper: [["Dumbbell chest press", "8–12"], ["Cable row", "8–12"], ["Lat pulldown", "8–12"]],
+    Lower: [["Leg press", "8–12"], ["Dumbbell Romanian deadlift", "8–12"], ["Calf raise", "10–15"]],
+    Push: [["Dumbbell chest press", "8–12"], ["Shoulder press", "8–12"], ["Cable triceps press-down", "10–15"]],
+    Pull: [["Lat pulldown", "8–12"], ["Cable row", "8–12"], ["Dumbbell curl", "10–15"]],
+  },
+  street: {
+    Upper: [["Incline or floor push-up", "6–12"], ["Low-bar or supported backpack row", "8–12"], ["Pike push-up", "6–10"]],
+    Lower: [["Split squat", "8–12 / side"], ["Glute bridge", "10–15"], ["Calf raise", "10–15"]],
+    Push: [["Incline or floor push-up", "6–12"], ["Pike push-up", "6–10"], ["Close-grip incline push-up", "6–12"]],
+    Pull: [["Low-bar or supported backpack row", "8–12"], ["Assisted pull-up or backpack pullover", "6–10"], ["Reverse snow angel", "8–12"]],
+  },
+};
+
+const schedules = {
+  2: [["Mon", "Full body"], ["Thu", "Full body"]],
+  3: [["Mon", "Full body"], ["Wed", "Full body"], ["Fri", "Full body"]],
+  4: [["Mon", "Upper"], ["Tue", "Lower"], ["Thu", "Upper"], ["Fri", "Lower"]],
+  5: [["Mon", "Upper"], ["Tue", "Lower"], ["Thu", "Push"], ["Fri", "Pull"], ["Sat", "Lower"]],
+  6: [["Mon", "Push"], ["Tue", "Pull"], ["Wed", "Lower"], ["Thu", "Push"], ["Fri", "Pull"], ["Sat", "Lower"]],
+};
+
 function weekStart() {
   const date = new Date();
   date.setDate(date.getDate() - (date.getDay() + 6) % 7);
@@ -29,7 +52,10 @@ export default function BodyFatTraining({ accountId, training }) {
   const level = saved.level ?? "beginner";
   const sessions = saved.sessions ?? "2";
   const workoutWeek = saved.weeks?.[week] ?? {};
-  const completed = [0, 1, 2].slice(0, Number(sessions)).filter((index) => workoutWeek[index]).length;
+  const schedule = schedules[sessions] ?? schedules[2];
+  const challenging = level === "regular" && saved.intensity === "challenging";
+  const sets = level === "beginner" || (schedule.length >= 5 && !challenging) ? 2 : 3;
+  const completed = schedule.filter((_, index) => workoutWeek[index]).length;
 
   function save(values) {
     try {
@@ -45,7 +71,7 @@ export default function BodyFatTraining({ accountId, training }) {
     <section className="space-y-5 text-gray-200" aria-labelledby="training-title">
       <h2 id="training-title" className="text-xl font-bold text-white">Personalized training programme</h2>
       <p className="text-sm">Build a strength routine you can repeat while tracking your body fat goal. Pick your equipment, experience and weekly availability.</p>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="grid gap-1">Training setup
           <select className="rounded bg-gray-800 p-3" value={setup} onChange={(e) => save({ ...saved, setup: e.target.value })}>
             <option value="gym">Gym</option><option value="street">Street workout</option>
@@ -58,22 +84,31 @@ export default function BodyFatTraining({ accountId, training }) {
         </label>
         <label className="grid gap-1">Sessions per week
           <select className="rounded bg-gray-800 p-3" value={sessions} onChange={(e) => save({ ...saved, sessions: e.target.value })}>
-            <option value="2">2 sessions</option><option value="3">3 sessions</option>
+            {Object.keys(schedules).map((count) => <option key={count} value={count}>{count} sessions</option>)}
           </select>
         </label>
+        {level === "regular" && (
+          <label className="grid gap-1">Intensity
+            <select className="rounded bg-gray-800 p-3" value={saved.intensity ?? "moderate"} onChange={(e) => save({ ...saved, intensity: e.target.value })}>
+              <option value="moderate">Moderate</option>
+              <option value="challenging">Challenging</option>
+            </select>
+          </label>
+        )}
       </div>
 
       <p role="status" className="font-semibold">{completed} of {sessions} sessions completed this week</p>
-      <p className="text-sm">Train on separate days, such as {sessions === "2" ? "Monday and Thursday" : "Monday, Wednesday and Friday"}. Start with an easy warm-up and leave about two or three reps in reserve.</p>
+      <p className="text-sm">Warm up before each session. {challenging ? "Aim to finish sets with one or two good reps left." : "Aim to finish sets with two or three good reps left."} {level === "beginner" && schedule.length > 3 && "Start with two or three sessions while you build consistency, then add days as recovery allows."}</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {[0, 1, 2].slice(0, Number(sessions)).map((index) => {
+        {schedule.map(([day, focus], index) => {
           const variant = (index + (sessions === "3" && Math.floor(Date.parse(week) / 604800000) % 2 ? 1 : 0)) % 2;
+          const exercises = focus === "Full body" ? workouts[setup][variant] : splitWorkouts[setup][focus];
           return (
             <article key={index} className="rounded-xl border border-gray-700 bg-gray-800/40 p-4">
-              <h3 className="font-bold">Session {index + 1} · Full body</h3>
+              <h3 className="font-bold">{day} · {focus === "Lower" ? "Lower body" : focus}</h3>
               <ul className="my-3 space-y-2 text-sm">
-                {workouts[setup][variant].map(([exercise, reps]) => (
-                  <li key={exercise}><span className="font-medium">{exercise}</span> · {level === "regular" ? 3 : 2} sets × {reps} reps</li>
+                {exercises.map(([exercise, reps]) => (
+                  <li key={exercise}><span className="font-medium">{exercise}</span> · {sets} sets × {reps} reps</li>
                 ))}
               </ul>
               <label className="flex items-center gap-2">

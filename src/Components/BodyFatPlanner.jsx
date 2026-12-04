@@ -134,7 +134,7 @@ export default function BodyFatPlanner({ accountId }) {
           </label>
           <label className="space-y-1 text-sm text-gray-200">
             <span className="block">Time to reach your goal (weeks)</span>
-            <input required className={field} type="number" name="weeks" min="4" max="104" step="1" />
+            <input required className={field} type="number" name="weeks" min="2" max="104" step="1" />
           </label>
         </div>
         <label className="flex items-start gap-2 text-sm text-gray-200">
