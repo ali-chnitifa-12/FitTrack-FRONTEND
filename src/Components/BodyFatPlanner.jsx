@@ -1,3 +1,4 @@
+import BodyFatTraining from "./BodyFatTraining";
 import BodyFatProgress from "./BodyFatProgress";
 import { localDay } from "../Utils/localDay";
 import { useState } from "react";
@@ -84,6 +85,7 @@ export default function BodyFatPlanner({ accountId }) {
       <nav aria-label="Body fat sections" className="fit-choice-group mb-6">
         <button type="button" className="fit-choice" aria-pressed={view === "setup"} onClick={() => setView("setup")}>Plan setup</button>
         <button type="button" className="fit-choice" aria-pressed={view === "dashboard"} disabled={!saved} onClick={() => setView("dashboard")}>Progress dashboard</button>
+        <button type="button" className="fit-choice" aria-pressed={view === "training"} onClick={() => setView("training")}>Training programme</button>
       </nav>
       {view === "setup" && <>
       <h2 id="body-fat-title" className="text-2xl font-bold text-white">Body fat plan</h2>
@@ -181,7 +183,9 @@ export default function BodyFatPlanner({ accountId }) {
       </>}
       {view === "dashboard" && saved && <BodyFatProgress key={saved.plan.start} {...saved} onSave={(entries) => save({ ...saved, entries })} />}
 
-      <details className="mt-6 text-sm text-gray-300">
+      {view === "training" && <BodyFatTraining accountId={accountId} training={saved?.plan.training ?? plan?.training} />}
+
+      {view === "setup" && <details className="mt-6 text-sm text-gray-300">
         <summary className="cursor-pointer font-semibold">How the plan is calculated</summary>
         <p className="mt-2">The calorie estimate uses Mifflin–St Jeor resting expenditure multiplied by an activity estimate. The app caps the starting deficit at 12% of estimated maintenance or 400 kcal per day, whichever is lower, and applies an intake floor. Target weight assumes stable lean mass. The protein estimate uses target weight. The timeline uses a rough 7,700 kcal/kg planning approximation. Energy expenditure changes over time, so the timeline is indicative.</p>
         <ul className="mt-2 space-y-1">
@@ -190,7 +194,7 @@ export default function BodyFatPlanner({ accountId }) {
           <li><a className="text-green-300 underline" href="https://pubmed.ncbi.nlm.nih.gov/28698222/">Morton et al. · Protein and resistance training</a></li>
           <li><a className="text-green-300 underline" href="https://pubmed.ncbi.nlm.nih.gov/21872751/">Hall et al. · Energy balance and weight change</a></li>
         </ul>
-      </details>
+      </details>}
     </section>
   );
 }
