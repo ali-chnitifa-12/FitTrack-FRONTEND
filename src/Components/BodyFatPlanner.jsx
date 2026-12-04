@@ -15,12 +15,11 @@ const targetMinimum = { male: 14, female: 22 };
 function buildPlan(values, sex, activity, weeks, training) {
   const { age, height, weight, current, target } = values;
   if (target >= current) throw new Error("Enter a target below your current body fat percentage.");
-  // Conservative planner limits, rather than clinical definitions of healthy body fat.
-  if (target < targetMinimum[sex]) {
-    throw new Error(`Enter a target of at least ${targetMinimum[sex]}% for the selected profile. This is a FitTrack planner limit.`);
-  }
-
   const targetWeight = weight * (1 - current / 100) / (1 - target / 100);
+  // Lower targets are available as body-composition scenarios only.
+  if (target < targetMinimum[sex]) {
+    return { estimateOnly: true, target, targetWeight, estimatedLoss: weight - targetWeight };
+  }
   if (targetWeight / (height / 100) ** 2 < 20) {
     throw new Error("The estimated target weight is below this planner’s supported range.");
   }
@@ -100,7 +99,7 @@ export default function BodyFatPlanner({ accountId }) {
               <input required className={field} type="number" name={key} min={min} max={max} step={key === "age" ? 1 : 0.1} aria-describedby={key === "target" ? "body-fat-target-help" : undefined} />
               {key === "target" && (
                 <span id="body-fat-target-help" className="block text-xs text-gray-300">
-                  {sex ? `FitTrack minimum for this profile: ${targetMinimum[sex]}%.` : "Select a profile to see the minimum target."}
+                  {sex ? `Minimum for a personalized FitTrack program: ${targetMinimum[sex]}%.` : "Select a profile to see the minimum target."}
                 </span>
               )}
             </label>
@@ -144,7 +143,14 @@ export default function BodyFatPlanner({ accountId }) {
       </form>
 
       {error && <p role="alert" className="mt-4 text-red-300">{error}</p>}
-      {plan && (
+      {plan?.estimateOnly && (
+        <div role="status" className="mt-6 space-y-3 text-gray-200">
+          <h3 className="text-xl font-bold">Body fat scenario</h3>
+          <p>At {plan.target}% body fat, your estimated weight would be {plan.targetWeight.toFixed(1)} kg if your lean mass stayed the same. That corresponds to about {plan.estimatedLoss.toFixed(1)} kg of weight change.</p>
+          <p>This target is below the range supported for a personalized FitTrack program. Discuss your goal with a qualified professional before planning a cut.</p>
+        </div>
+      )}
+      {plan && !plan.estimateOnly && (
         <div aria-live="polite" className="mt-6 space-y-4 text-gray-200">
           <h3 className="text-xl font-bold">Your starting plan</h3>
           <dl className="grid grid-cols-2 gap-3">
